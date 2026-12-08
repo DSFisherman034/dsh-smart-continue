@@ -50,22 +50,18 @@ The switch, the classifier, and the reply all live in the **host process**. Clos
 
 ## Install
 
-In the Web UI: **Plugins → Add plugin**, then enter either a GitHub spec or a local directory:
-
-```
-github:DSFisherman034/dsh-auto-continue
-```
-
-or
-
-```
-/absolute/path/to/dsh-smart-continue
-```
-
-Command line:
+Published on npm as [`dsh-smart-continue`](https://www.npmjs.com/package/dsh-smart-continue):
 
 ```sh
-dsh plugin --profile <profile> add github:DSFisherman034/dsh-auto-continue
+dsh plugin --profile <profile> add dsh-smart-continue
+```
+
+In the Web UI: **Plugins → Add plugin**, then enter one of:
+
+```
+dsh-smart-continue
+github:DSFisherman034/dsh-smart-continue
+/absolute/path/to/dsh-smart-continue
 ```
 
 After installing, **refresh the page** so the composer chip and the Turn-tail block load.
