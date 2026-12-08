@@ -219,16 +219,16 @@ function lastTurnNumber(session) {
   return 0
 }
 
-/** Whether the recorded turn ended in a state that must not be auto-continued. */
-function lastTurnEndedCleanly(session) {
+/** The recorded reason the last turn ended, or undefined when none is closed. */
+function lastTurnReason(session) {
   const events = session.snapshotEvents()
   for (let index = events.length - 1; index >= 0; index -= 1) {
     const event = events[index]
     if (event.type !== 'turn/end') continue
     const reason = event.data !== null && typeof event.data === 'object' ? event.data.reason : undefined
-    return reason !== null && typeof reason === 'object' && reason.kind === 'completed'
+    return reason !== null && typeof reason === 'object' ? reason : undefined
   }
-  return false
+  return undefined
 }
 
 /** Parse one verdict; anything unclear waits for the user. */
@@ -486,7 +486,11 @@ export function apply(ctx, config) {
         finish('off')
         return
       }
-      if (!lastTurnEndedCleanly(session)) {
+      const end = lastTurnReason(session)
+      if (end === undefined || end.kind !== 'completed') {
+        // A stop the user pressed is their own decision; the plugin made none.
+        if (end !== undefined && end.kind === 'aborted'
+          && end.reason !== null && typeof end.reason === 'object' && end.reason.kind === 'user') return
         finish('turn')
         return
       }

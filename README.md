@@ -38,6 +38,7 @@ Most auto-continue plugins are driven by rounds, timers, or errors. This one is 
 
 - Subagent sessions are never auto-answered.
 - Structured `ask_user_question` calls are never auto-answered.
+- A turn you stopped yourself shows no block at all: the plugin made no decision.
 - Aborted, failed, or non-completed turns are never continued.
 - A classification error or timeout always **stops** (never guesses).
 - At most **3 consecutive automatic replies** per session (`maxAutoContinues`).
