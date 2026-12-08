@@ -14,6 +14,7 @@ Most auto-continue plugins are driven by rounds, timers, or errors. This one is 
   | `CONTINUE` | Asks for a go-ahead, or hands the continue-or-stop decision back to you (`要不要继续由你说`, `whether to continue is up to you`) | Sends the user message «继续» |
   | `DONE` | Reports completion, summarizes, nothing left to do | Stops. The chain ends |
   | `WAIT` | Needs a choice, missing data, a risky confirmation, or reports a blocker | Stops and waits for you |
+  | `WAITING` | Paused for a background job, monitor, timer, or notification to wake it — no action needed | Stops; the agent wakes itself |
 
 - A small block at the tail of every checked Turn shows the outcome — «已自动输入「继续」» (blue), «任务已完成» (green), or the fixed reason it did not continue.
 
@@ -24,6 +25,7 @@ Most auto-continue plugins are driven by rounds, timers, or errors. This one is 
 | `replied` | 已自动输入「继续」 |
 | `done` | 任务已完成 |
 | `needs_action` | 需要你操作或决定 |
+| `waiting` | 等待后台任务自己唤醒（无需你操作） |
 | `error` | 检查请求出错 |
 | `timeout` | 检查超时 |
 | `cap` | 已达到连续自动回复上限 |

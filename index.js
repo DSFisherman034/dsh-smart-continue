@@ -56,7 +56,7 @@ export const inject = ['llm', 'webServer', 'connection']
 const POLICY = [
   'You classify one assistant message from a coding-agent conversation.',
   '',
-  'Answer with exactly one word: CONTINUE, DONE, or WAIT.',
+  'Answer with exactly one word: CONTINUE, DONE, WAIT, or WAITING.',
   '',
   'CONTINUE — the assistant pauses and leaves the next move to the user, and the',
   'only real alternatives are "keep going" or "stop". This includes explicit go-ahead',
@@ -71,10 +71,16 @@ const POLICY = [
   'DONE — the work is finished: the assistant reports completion, summarizes the',
   'result, or states that nothing remains to do, with no offer to continue.',
   '',
-  'WAIT — the message needs something a plain "continue" cannot supply: a choice',
-  'between named options, data or a decision only the user has, confirmation of a',
-  'destructive or irreversible action, or a blocker that needs a fix decision before',
-  'any work can go on.',
+  'WAIT — the user must supply something a plain "continue" cannot: choose between',
+  'named options, provide data or a decision only they have, confirm a destructive or',
+  'irreversible action, or resolve a blocker that needs their fix decision.',
+  '',
+  'WAITING — the assistant paused because something outside the conversation will',
+  'bring it back, and no user action or reply is needed: a background job, monitor,',
+  'timer, scheduled task, or completion notification that will wake it ("我这边会收到',
+  '完成通知，不用你再手工来叫我", "等它自己挂，我这次会被叫醒", "过一会儿我再检查",',
+  '"the monitor will wake me"). Prefer WAITING over WAIT when the message says it will',
+  'resume itself or be woken automatically.',
 ].join('\n')
 
 /**
@@ -234,7 +240,7 @@ function lastTurnReason(session) {
 /** Parse one verdict; anything unclear waits for the user. */
 function parseVerdict(text) {
   const cleaned = String(text).replace(/```[a-z]*/gi, ' ').trim().toUpperCase()
-  const token = /\b(CONTINUE|DONE|WAIT|YES|NO)\b/.exec(cleaned)
+  const token = /\b(CONTINUE|DONE|WAITING|WAIT|YES|NO)\b/.exec(cleaned)
   if (token === null) return 'wait'
   switch (token[1]) {
     case 'CONTINUE':
@@ -242,6 +248,8 @@ function parseVerdict(text) {
       return 'continue'
     case 'DONE':
       return 'done'
+    case 'WAITING':
+      return 'waiting'
     default:
       return 'wait'
   }
@@ -537,7 +545,7 @@ export function apply(ctx, config) {
         return
       }
       if (verdict !== 'continue') {
-        finish(verdict === 'done' ? 'done' : 'needs_action')
+        finish(verdict === 'done' ? 'done' : verdict === 'waiting' ? 'waiting' : 'needs_action')
         return
       }
       if (agent.status !== 'idle' || !enabledSessions.has(id)) {
