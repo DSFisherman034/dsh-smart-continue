@@ -16,7 +16,7 @@ Most auto-continue plugins are driven by rounds, timers, or errors. This one is 
   | `WAIT` | Needs a choice, missing data, a risky confirmation, or reports a blocker | Stops and waits for you |
   | `WAITING` | Paused for a background job, monitor, timer, or notification to wake it — no action needed | Stops; the agent wakes itself |
 
-  The latest Turn's block also carries a **Recheck** action: it re-judges that reply with its whole text and keeps the next 5 checks on full text.
+  The latest Turn's block also carries a **Recheck** action, shown only when that reply was long enough to be truncated: it re-judges the reply with its whole text and keeps the next 5 checks on full text. Short replies pay nothing extra.
 
 - A small block at the tail of every checked Turn shows the outcome — «已自动输入「继续」» (blue), «任务已完成» (green), or the fixed reason it did not continue.
 

@@ -320,7 +320,7 @@ window.__ModuleLoader__.load({
           React.createElement('span', { className: 'dsh-kr-block-sep', 'aria-hidden': true }, '·'),
           React.createElement('span', { className: 'dsh-kr-block-text' }, text),
           recheckLabel === undefined ? null : React.createElement('span', { className: 'dsh-kr-block-recheck' }, `· ${recheckLabel}`),
-          turn.turn !== latestTurn ? null : React.createElement('button', {
+          turn.turn !== latestTurn || decision.truncated !== true ? null : React.createElement('button', {
             type: 'button',
             className: 'dsh-kr-recheck',
             title: t('recheck.title'),

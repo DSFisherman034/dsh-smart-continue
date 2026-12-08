@@ -592,10 +592,12 @@ export function apply(ctx, config) {
     if (busy.has(id)) return
     const turn = lastTurnNumber(session)
     let recorded = false
+    /** Whether the region dropped text this check; only then is a recheck useful. */
+    let truncated = false
     const finish = (reason, extra) => {
       if (recorded) return
       recorded = true
-      remember(session, turn, { reason, ...extra })
+      remember(session, turn, { reason, truncated, ...extra })
     }
     busy.add(id)
     const controller = new AbortController()
@@ -635,6 +637,7 @@ export function apply(ctx, config) {
         return
       }
       const raw = spoken.text
+      truncated = raw.length > MAX_CLASSIFY_CHARS
       const fullTextRemaining = fullTextChecks.get(id) ?? 0
       const text = fullTextRemaining > 0
         ? raw.slice(0, MAX_FULL_CLASSIFY_CHARS)
