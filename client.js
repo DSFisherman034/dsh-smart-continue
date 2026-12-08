@@ -15,6 +15,7 @@ window.__ModuleLoader__.load({
     const NS = 'keepRunning'
     const ROUTE = '/plugins/smart-continue/state'
     const DECISIONS_ROUTE = '/plugins/smart-continue/decisions'
+    const RECHECK_ROUTE = '/plugins/smart-continue/recheck'
     const POLL_MS = 2500
 
     const zh = {
@@ -38,6 +39,14 @@ window.__ModuleLoader__.load({
       'block.off': '未自动继续：智能继续已关闭',
       'block.superseded': '未自动继续：你已发来新的消息',
       'block.unknown': '未自动继续：未知原因',
+      'recheck.action': '全文复核',
+      'recheck.busy': '复核中…',
+      'recheck.title': '用全文重新判断这条回复；之后 5 次检查也用全文',
+      'recheck.continue': '应继续',
+      'recheck.done': '任务已完成',
+      'recheck.wait': '需要你',
+      'recheck.waiting': '等待后台',
+      'recheck.error': '复核失败',
     }
     const en = {
       'chip.label': 'Smart continue',
@@ -60,6 +69,14 @@ window.__ModuleLoader__.load({
       'block.off': 'Not continued: keep running was turned off',
       'block.superseded': 'Not continued: you sent a new message first',
       'block.unknown': 'Not continued: unknown reason',
+      'recheck.action': 'Recheck',
+      'recheck.busy': 'Checking…',
+      'recheck.title': 'Recheck this reply with its whole text; the next 5 checks also use full text',
+      'recheck.continue': 'should continue',
+      'recheck.done': 'task complete',
+      'recheck.wait': 'needs you',
+      'recheck.waiting': 'waiting on background',
+      'recheck.error': 'recheck failed',
     }
 
     /** Decision reason to locale key. Unknown codes fall back to the generic text. */
@@ -101,6 +118,11 @@ window.__ModuleLoader__.load({
       '.dsh-kr-block-sep{flex:0 0 auto;opacity:.4}',
       '.dsh-kr-block-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.dsh-kr-block-ok{color:var(--dsw-alias-state-business-primary)}',
+      '.dsh-kr-block-recheck{flex:0 0 auto;opacity:.75}',
+      '.dsh-kr-recheck{margin-left:auto;flex:0 0 auto;border:1px solid color-mix(in srgb,currentColor 25%,transparent);',
+      'background:transparent;color:inherit;border-radius:6px;padding:1px 6px;font:inherit;font-size:11px;cursor:pointer;opacity:.8}',
+      '.dsh-kr-recheck:hover:not(:disabled){opacity:1;background:color-mix(in srgb,currentColor 8%,transparent)}',
+      '.dsh-kr-recheck:disabled{opacity:.5;cursor:default}',
       '.dsh-kr-block-done{color:color-mix(in srgb,var(--dsw-alias-state-success-primary) 58%,#0a2a18 42%);',
       'background:color-mix(in srgb,currentColor 9%,transparent)}',
     ].join('')
@@ -134,6 +156,19 @@ window.__ModuleLoader__.load({
       if (!response.ok) throw new Error(`smart-continue: decisions read failed (${response.status})`)
       const body = await response.json()
       return Array.isArray(body.decisions) ? body.decisions : []
+    }
+
+    /** Recheck the latest reply with its whole text. */
+    async function recheckFullText(sessionId) {
+      const response = await fetch(RECHECK_ROUTE, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify({ sessionId: String(sessionId) }),
+      })
+      const body = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(body.error ?? `recheck failed (${response.status})`)
+      return body.verdict
     }
 
     /* One process-local poll shared by every Turn tail of the open Session. */
@@ -248,13 +283,30 @@ window.__ModuleLoader__.load({
      */
     function KeepRunningTail({ turn, sessionId, t }) {
       const [decisions, setDecisions] = useState([])
+      const [recheck, setRecheck] = useState(undefined)
+      const [rechecking, setRechecking] = useState(false)
       useEffect(() => subscribeDecisions(sessionId, setDecisions), [sessionId])
+      useEffect(() => { setRecheck(undefined) }, [sessionId])
       const decision = decisions.find(entry => entry.turn === turn.turn)
       if (decision === undefined) return null
+      const latestTurn = decisions.reduce((highest, entry) => Math.max(highest, entry.turn), 0)
       const key = REASON_KEYS[decision.reason] ?? 'block.unknown'
       const text = decision.reason === 'replied'
         ? t(key, { reply: decision.reply ?? '继续' })
         : t(key)
+      const recheckLabel = recheck === 'error'
+        ? t('recheck.error')
+        : recheck === undefined ? undefined : t(`recheck.${recheck}`)
+      const runRecheck = () => {
+        setRechecking(true)
+        recheckFullText(sessionId).then((verdict) => {
+          setRecheck(verdict ?? 'error')
+          setRechecking(false)
+        }, () => {
+          setRecheck('error')
+          setRechecking(false)
+        })
+      }
       return React.createElement(React.Fragment, null,
         React.createElement('style', null, css),
         React.createElement('div', {
@@ -267,6 +319,15 @@ window.__ModuleLoader__.load({
           React.createElement('span', { className: 'dsh-kr-block-title' }, t('block.title')),
           React.createElement('span', { className: 'dsh-kr-block-sep', 'aria-hidden': true }, '·'),
           React.createElement('span', { className: 'dsh-kr-block-text' }, text),
+          recheckLabel === undefined ? null : React.createElement('span', { className: 'dsh-kr-block-recheck' }, `· ${recheckLabel}`),
+          turn.turn !== latestTurn ? null : React.createElement('button', {
+            type: 'button',
+            className: 'dsh-kr-recheck',
+            title: t('recheck.title'),
+            disabled: rechecking,
+            onMouseDown: event => event.preventDefault(),
+            onClick: runRecheck,
+          }, rechecking ? t('recheck.busy') : t('recheck.action')),
         ),
       )
     }

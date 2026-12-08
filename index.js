@@ -46,11 +46,20 @@ const CLASSIFY_TIMEOUT_MS = 25000
 /** Longest assistant text sent to the classifier. */
 const MAX_CLASSIFY_CHARS = 8000
 
+/** Longest whole message sent by one full-text recheck. */
+const MAX_FULL_CLASSIFY_CHARS = 24000
+
+/** Checks that keep using the whole message after a full-text recheck. */
+const FULL_TEXT_TURNS = 5
+
+/** Authenticated route that rechecks the latest reply with its whole text. */
+const RECHECK_PATH = '/plugins/smart-continue/recheck'
+
 /** Largest accepted toggle request body. */
 const MAX_BODY_BYTES = 4096
 
 /** Services this plugin cannot work without. */
-export const inject = ['llm', 'webServer', 'connection']
+export const inject = ['agents', 'llm', 'webServer', 'connection']
 
 /** Fixed classifier policy: three outcomes, ending the chain on completion. */
 const POLICY = [
@@ -181,6 +190,17 @@ function asksStructuredQuestion(message) {
 function lastAssistant(messages) {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     if (messages[index].role === 'assistant') return messages[index]
+  }
+  return undefined
+}
+
+/** Last assistant message that actually carries text, with that text. */
+function lastAssistantText(messages) {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index]
+    if (message.role !== 'assistant') continue
+    const text = textOf(message).trim()
+    if (text !== '') return { text }
   }
   return undefined
 }
@@ -340,6 +360,8 @@ export function apply(ctx, config) {
   }
   /** Consecutive automatic replies per session. */
   const chains = new Map()
+  /** Checks still using the whole message after a full-text recheck, per session. */
+  const fullTextChecks = new Map()
   /** Recent decisions per session, oldest first. */
   const decisions = loadDecisions()
   /** Sessions with one classification in flight. */
@@ -488,6 +510,70 @@ export function apply(ctx, config) {
     },
   }), 'smart-continue: decisions route')
 
+  ctx.effect(() => ctx.webServer.register({
+    kind: 'exact',
+    path: RECHECK_PATH,
+    handler: async (req, res) => {
+      try {
+        const rejection = ctx.connection.requestRejection({ headers: req.headers })
+        if (rejection !== undefined) {
+          res.writeHead(rejection)
+          res.end()
+          return
+        }
+        if (req.method !== 'POST') {
+          res.writeHead(405, { allow: 'POST' })
+          res.end()
+          return
+        }
+        const body = await readJsonBody(req)
+        if (body === undefined || typeof body !== 'object' || body === null
+          || typeof body.sessionId !== 'string' || body.sessionId === '') {
+          sendJson(res, 400, { error: 'sessionId is required' })
+          return
+        }
+        const agent = ctx.agents.get(body.sessionId)
+        if (agent === undefined) {
+          sendJson(res, 404, { error: 'no live agent for this session' })
+          return
+        }
+        const session = agent.session
+        const spoken = lastAssistantText(session.deriveMessages())
+        const text = spoken === undefined ? '' : spoken.text.slice(0, MAX_FULL_CLASSIFY_CHARS)
+        if (text === '') {
+          sendJson(res, 400, { error: 'no assistant text to recheck' })
+          return
+        }
+        const route = options.provider !== undefined && options.model !== undefined
+          ? { provider: options.provider, model: options.model }
+          : agent.model.current()
+        if (route === undefined) {
+          sendJson(res, 400, { error: 'no model route is available' })
+          return
+        }
+        const controller = new AbortController()
+        const timer = setTimeout(() => controller.abort(), CLASSIFY_TIMEOUT_MS)
+        try {
+          const verdict = await classify(ctx, route, text, session.id, controller.signal)
+          if (verdict === null) {
+            sendJson(res, 502, { error: 'classification failed' })
+            return
+          }
+          fullTextChecks.set(String(session.id), FULL_TEXT_TURNS)
+          sendJson(res, 200, { verdict })
+        } finally {
+          clearTimeout(timer)
+        }
+      } catch (error) {
+        if (res.headersSent) {
+          res.end()
+          return
+        }
+        sendJson(res, 400, { error: renderThrown(error) })
+      }
+    },
+  }), 'smart-continue: full-text recheck route')
+
   ctx.on('agent/status', ({ agent, status }) => {
     if (status !== 'idle') return
     if (!enabledSessions.has(String(agent.session.id))) return
@@ -543,11 +629,17 @@ export function apply(ctx, config) {
         finish('question')
         return
       }
-      const text = regionOf(textOf(assistant))
-      if (text === '') {
+      const spoken = lastAssistantText(messages)
+      if (spoken === undefined) {
         finish('unknown')
         return
       }
+      const raw = spoken.text
+      const fullTextRemaining = fullTextChecks.get(id) ?? 0
+      const text = fullTextRemaining > 0
+        ? raw.slice(0, MAX_FULL_CLASSIFY_CHARS)
+        : regionOf(raw)
+      if (fullTextRemaining > 0) fullTextChecks.set(id, fullTextRemaining - 1)
       const user = lastUser(messages)
       chain = user !== undefined && user.source !== null && typeof user.source === 'object'
         && user.source.kind === 'smart-continue'
