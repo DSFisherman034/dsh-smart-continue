@@ -1,6 +1,6 @@
 {
   "name": "dsh-smart-continue",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": false,
   "description": "Per-session smart continue for DeepSeek Harness: when an agent stops to ask whether to continue, a host-side DeepSeek check answers 继续 — and stops when the task is done.",
   "keywords": [
