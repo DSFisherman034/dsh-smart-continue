@@ -324,7 +324,7 @@ window.__ModuleLoader__.load({
             type: 'button',
             className: 'dsh-kr-recheck',
             title: t('recheck.title'),
-            disabled: rechecking,
+            disabled: rechecking || recheck !== undefined,
             onMouseDown: event => event.preventDefault(),
             onClick: runRecheck,
           }, rechecking ? t('recheck.busy') : t('recheck.action')),

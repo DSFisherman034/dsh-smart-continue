@@ -362,6 +362,9 @@ export function apply(ctx, config) {
   const chains = new Map()
   /** Checks still using the whole message after a full-text recheck, per session. */
   const fullTextChecks = new Map()
+
+  /** Last full-text verdict per Session, so repeating the same check costs nothing. */
+  const fullTextVerdicts = new Map()
   /** Recent decisions per session, oldest first. */
   const decisions = loadDecisions()
   /** Sessions with one classification in flight. */
@@ -544,6 +547,13 @@ export function apply(ctx, config) {
           sendJson(res, 400, { error: 'no assistant text to recheck' })
           return
         }
+        const key = String(session.id)
+        const cached = fullTextVerdicts.get(key)
+        if (cached !== undefined && cached.text === text) {
+          fullTextChecks.set(key, FULL_TEXT_TURNS)
+          sendJson(res, 200, { verdict: cached.verdict, cached: true })
+          return
+        }
         const route = options.provider !== undefined && options.model !== undefined
           ? { provider: options.provider, model: options.model }
           : agent.model.current()
@@ -559,7 +569,8 @@ export function apply(ctx, config) {
             sendJson(res, 502, { error: 'classification failed' })
             return
           }
-          fullTextChecks.set(String(session.id), FULL_TEXT_TURNS)
+          fullTextVerdicts.set(key, { text, verdict })
+          fullTextChecks.set(key, FULL_TEXT_TURNS)
           sendJson(res, 200, { verdict })
         } finally {
           clearTimeout(timer)
