@@ -1,0 +1,290 @@
+/**
+ * Client half of Keep running.
+ *
+ * Renders one chip immediately right of the permission chip in the composer
+ * tool row, and one decision block at the tail of every Turn the Host checked.
+ * Both read the Host's process-local state through authenticated same-origin
+ * routes; the Host performs the classification and the automatic reply.
+ */
+window.__ModuleLoader__.load({
+  id: 'dsh-keep-running',
+  factory(require) {
+    const React = require('react')
+    const { useCallback, useEffect, useState } = React
+
+    const NS = 'keepRunning'
+    const ROUTE = '/plugins/keep-running/state'
+    const DECISIONS_ROUTE = '/plugins/keep-running/decisions'
+    const POLL_MS = 2500
+
+    const zh = {
+      'chip.label': '保持运行',
+      'chip.on': '本会话已开启保持运行：agent 停下来询问是否继续时自动回复（关掉标签页也生效）',
+      'chip.off': '本会话保持运行：agent 停下来询问是否继续时自动回复“继续”',
+      'chip.turningOn': '正在开启保持运行…',
+      'chip.turningOff': '正在关闭保持运行…',
+      'chip.failed': '无法更新保持运行状态',
+      'block.title': '保持运行',
+      'block.replied': '已自动输入「{reply}」',
+      'block.done': '未自动继续：任务已完成',
+      'block.needsAction': '未自动继续：需要你操作或决定',
+      'block.error': '未自动继续：检查请求出错',
+      'block.timeout': '未自动继续：检查超时',
+      'block.cap': '未自动继续：已达到连续自动回复上限',
+      'block.turn': '未自动继续：本回合异常结束',
+      'block.question': '未自动继续：等待你回答提问',
+      'block.noRoute': '未自动继续：没有可用的模型路由',
+      'block.off': '未自动继续：保持运行已关闭',
+      'block.superseded': '未自动继续：你已发来新的消息',
+      'block.unknown': '未自动继续：未知原因',
+    }
+    const en = {
+      'chip.label': 'Keep running',
+      'chip.on': 'Keep running is on for this session: the agent is answered automatically when it asks to continue (works with tabs closed)',
+      'chip.off': 'Keep running for this session: answer “continue” automatically when the agent asks whether to proceed',
+      'chip.turningOn': 'Turning keep running on…',
+      'chip.turningOff': 'Turning keep running off…',
+      'chip.failed': 'Could not update keep running',
+      'block.title': 'Keep running',
+      'block.replied': 'Answered “{reply}” automatically',
+      'block.done': 'Not continued: the task is complete',
+      'block.needsAction': 'Not continued: your action or decision is needed',
+      'block.error': 'Not continued: the check request failed',
+      'block.timeout': 'Not continued: the check timed out',
+      'block.cap': 'Not continued: the consecutive reply limit was reached',
+      'block.turn': 'Not continued: the turn ended abnormally',
+      'block.question': 'Not continued: waiting for your answer',
+      'block.noRoute': 'Not continued: no model route is available',
+      'block.off': 'Not continued: keep running was turned off',
+      'block.superseded': 'Not continued: you sent a new message first',
+      'block.unknown': 'Not continued: unknown reason',
+    }
+
+    /** Decision reason to locale key. Unknown codes fall back to the generic text. */
+    const REASON_KEYS = {
+      replied: 'block.replied',
+      done: 'block.done',
+      needs_action: 'block.needsAction',
+      error: 'block.error',
+      timeout: 'block.timeout',
+      cap: 'block.cap',
+      turn: 'block.turn',
+      question: 'block.question',
+      no_route: 'block.noRoute',
+      off: 'block.off',
+      superseded: 'block.superseded',
+      unknown: 'block.unknown',
+    }
+
+    const css = [
+      '.dsh-kr-chip{display:inline-flex;align-items:center;gap:5px;height:28px;min-width:0;max-width:220px;',
+      'padding:0 8px;border:none;border-radius:var(--dsw-radius-sm);outline:none;background:transparent;',
+      'color:var(--dsw-alias-label-secondary);font-size:13px;line-height:20px;font-weight:500;cursor:pointer;',
+      'font-family:inherit}',
+      '.dsh-kr-chip:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}',
+      '.dsh-kr-chip:focus-visible{box-shadow:0 0 0 2px var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary))}',
+      '.dsh-kr-chip:disabled{cursor:default;color:var(--dsw-alias-label-dimmed)}',
+      '.dsh-kr-dot{flex:0 0 auto;width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.35;',
+      'transition:opacity 120ms ease,box-shadow 120ms ease}',
+      '.dsh-kr-on{color:var(--dsw-alias-state-business-primary)}',
+      '.dsh-kr-on .dsh-kr-dot{opacity:1;box-shadow:0 0 0 3px color-mix(in srgb,currentColor 22%,transparent)}',
+      '.dsh-kr-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '@container (max-width:460px){.dsh-kr-label{display:none}}',
+      '.dsh-kr-block{display:flex;align-items:center;gap:6px;margin:6px 0;padding:5px 9px;border-radius:8px;',
+      'background:color-mix(in srgb,currentColor 6%,transparent);color:var(--dsw-alias-label-secondary);',
+      'font-size:12px;line-height:18px;min-width:0}',
+      '.dsh-kr-block-icon{display:inline-flex;flex:0 0 auto;opacity:.75}',
+      '.dsh-kr-block-title{flex:0 0 auto;font-weight:600}',
+      '.dsh-kr-block-sep{flex:0 0 auto;opacity:.4}',
+      '.dsh-kr-block-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.dsh-kr-block-ok{color:var(--dsw-alias-state-business-primary)}',
+      '.dsh-kr-block-done{color:color-mix(in srgb,var(--dsw-alias-state-success-primary) 58%,#0a2a18 42%);',
+      'background:color-mix(in srgb,currentColor 9%,transparent)}',
+    ].join('')
+
+    /** Read one Session's Host switch; a failed read leaves the chip off. */
+    async function readState(sessionId) {
+      const url = `${ROUTE}?sessionId=${encodeURIComponent(String(sessionId))}`
+      const response = await fetch(url, { credentials: 'same-origin', headers: { accept: 'application/json' } })
+      if (!response.ok) throw new Error(`keep-running: state read failed (${response.status})`)
+      const body = await response.json()
+      return body.enabled === true
+    }
+
+    /** Write one Session's Host switch and return its acknowledged value. */
+    async function writeState(sessionId, enabled) {
+      const response = await fetch(ROUTE, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify({ sessionId: String(sessionId), enabled }),
+      })
+      if (!response.ok) throw new Error(`keep-running: state write failed (${response.status})`)
+      const body = await response.json()
+      return body.enabled === true
+    }
+
+    /** Read the retained decisions of one Session. */
+    async function readDecisions(sessionId) {
+      const url = `${DECISIONS_ROUTE}?sessionId=${encodeURIComponent(String(sessionId))}`
+      const response = await fetch(url, { credentials: 'same-origin', headers: { accept: 'application/json' } })
+      if (!response.ok) throw new Error(`keep-running: decisions read failed (${response.status})`)
+      const body = await response.json()
+      return Array.isArray(body.decisions) ? body.decisions : []
+    }
+
+    /* One process-local poll shared by every Turn tail of the open Session. */
+    const decisionListeners = new Map()
+    let decisionTimer
+    let decisionInflight = false
+
+    function pollDecisions() {
+      if (decisionInflight) return
+      decisionInflight = true
+      const reads = []
+      for (const [sessionId, listeners] of decisionListeners) {
+        reads.push(readDecisions(sessionId).then((list) => {
+          for (const listener of listeners) listener(list)
+        }, () => undefined))
+      }
+      Promise.all(reads).finally(() => { decisionInflight = false })
+    }
+
+    /** Subscribe one tail component to its Session's decisions. */
+    function subscribeDecisions(sessionId, listener) {
+      const key = String(sessionId)
+      let listeners = decisionListeners.get(key)
+      if (listeners === undefined) {
+        listeners = new Set()
+        decisionListeners.set(key, listeners)
+      }
+      listeners.add(listener)
+      if (decisionTimer === undefined) {
+        decisionTimer = setInterval(pollDecisions, POLL_MS)
+        pollDecisions()
+      }
+      return () => {
+        const live = decisionListeners.get(key)
+        if (live !== undefined) {
+          live.delete(listener)
+          if (live.size === 0) decisionListeners.delete(key)
+        }
+        if (decisionListeners.size === 0 && decisionTimer !== undefined) {
+          clearInterval(decisionTimer)
+          decisionTimer = undefined
+        }
+      }
+    }
+
+    const LOOP_GLYPH = React.createElement('svg', {
+      viewBox: '0 0 16 16', width: 14, height: 14, fill: 'none',
+      stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round',
+      'aria-hidden': true,
+    },
+      React.createElement('path', { d: 'M3 8a5 5 0 1 1 1.6 3.7' }),
+      React.createElement('path', { d: 'M2.6 12.2V8.8H6' }),
+    )
+
+    /** One composer chip toggling keep running for the current Session. */
+    function KeepRunningChip({ sessionId, t }) {
+      const [enabled, setEnabled] = useState(false)
+      const [busy, setBusy] = useState(false)
+      const [failed, setFailed] = useState(false)
+
+      useEffect(() => {
+        let live = true
+        setEnabled(false)
+        readState(sessionId).then((value) => {
+          if (live) setEnabled(value)
+        }, () => undefined)
+        return () => { live = false }
+      }, [sessionId])
+
+      const toggle = useCallback(() => {
+        setBusy(true)
+        setFailed(false)
+        setEnabled(current => !current)
+        writeState(sessionId, !enabled).then((value) => {
+          setEnabled(value)
+          setBusy(false)
+        }, () => {
+          setEnabled(enabled)
+          setFailed(true)
+          setBusy(false)
+        })
+        // `enabled` is captured for the rollback above; the optimistic flip is the intent.
+      }, [enabled])
+
+      const title = failed
+        ? t('chip.failed')
+        : busy
+          ? t(enabled ? 'chip.turningOff' : 'chip.turningOn')
+          : t(enabled ? 'chip.on' : 'chip.off')
+
+      return React.createElement(React.Fragment, null,
+        React.createElement('style', null, css),
+        React.createElement('button', {
+          type: 'button',
+          className: enabled ? 'dsh-kr-chip dsh-kr-on' : 'dsh-kr-chip',
+          'aria-pressed': enabled,
+          'aria-label': t('chip.label'),
+          title,
+          disabled: busy,
+          onMouseDown: event => event.preventDefault(),
+          onClick: toggle,
+        },
+          React.createElement('span', { className: 'dsh-kr-dot', 'aria-hidden': true }),
+          React.createElement('span', { className: 'dsh-kr-label' }, t('chip.label')),
+        ),
+      )
+    }
+
+    /**
+     * One block under a Turn the Host checked: whether `继续` was sent and, when
+     * it was not, the fixed reason. Turns without a retained decision render nothing.
+     */
+    function KeepRunningTail({ turn, sessionId, t }) {
+      const [decisions, setDecisions] = useState([])
+      useEffect(() => subscribeDecisions(sessionId, setDecisions), [sessionId])
+      const decision = decisions.find(entry => entry.turn === turn.turn)
+      if (decision === undefined) return null
+      const key = REASON_KEYS[decision.reason] ?? 'block.unknown'
+      const text = decision.reason === 'replied'
+        ? t(key, { reply: decision.reply ?? '继续' })
+        : t(key)
+      return React.createElement(React.Fragment, null,
+        React.createElement('style', null, css),
+        React.createElement('div', {
+          className: decision.reason === 'replied'
+            ? 'dsh-kr-block dsh-kr-block-ok'
+            : decision.reason === 'done' ? 'dsh-kr-block dsh-kr-block-done' : 'dsh-kr-block',
+          'data-keep-running': decision.reason,
+        },
+          React.createElement('span', { className: 'dsh-kr-block-icon' }, LOOP_GLYPH),
+          React.createElement('span', { className: 'dsh-kr-block-title' }, t('block.title')),
+          React.createElement('span', { className: 'dsh-kr-block-sep', 'aria-hidden': true }, '·'),
+          React.createElement('span', { className: 'dsh-kr-block-text' }, text),
+        ),
+      )
+    }
+
+    return {
+      inject: ['slots', 'locale'],
+      apply(ctx) {
+        ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'keep-running: dictionaries')
+        ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
+          name: 'conversation.input.left',
+          id: 'keep-running',
+          order: 20,
+          locale: NS,
+        }, KeepRunningChip))
+        ctx.slots.inject('conversation.chat.turnTail', () => ctx.slots.register({
+          name: 'conversation.chat.turnTail',
+          id: 'keep-running',
+          order: 40,
+          locale: NS,
+        }, KeepRunningTail))
+      },
+    }
+  },
+})

@@ -1,0 +1,6 @@
+- insert:
+    - id: keep-running
+      name: 'dsh-keep-running'
+      config:
+        reply: '继续'
+        maxAutoContinues: 3
