@@ -1,6 +1,6 @@
 - insert:
-    - id: keep-running
-      name: 'dsh-keep-running'
+    - id: smart-continue
+      name: 'dsh-smart-continue'
       config:
         reply: '继续'
         maxAutoContinues: 3

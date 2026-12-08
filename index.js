@@ -6,7 +6,7 @@
  * assistant message is asking the user to approve continuing the work; when it
  * is, a user-role `继续` turns the agent back on. The toggle is served to the
  * composer button through a small authenticated HTTP route.
- * @module @local/dsh-keep-running
+ * @module dsh-smart-continue
  */
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -14,19 +14,19 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 /** Authenticated route the composer button reads and writes. */
-const ROUTE_PATH = '/plugins/keep-running/state'
+const ROUTE_PATH = '/plugins/smart-continue/state'
 
 /** Authenticated route the Turn tail reads recent decisions from. */
-const DECISIONS_PATH = '/plugins/keep-running/decisions'
+const DECISIONS_PATH = '/plugins/smart-continue/decisions'
 
 /** Recent decisions retained per Session for the Turn tail. */
 const MAX_DECISIONS = 200
 
 /** Durable decision log, so Turn blocks survive reloads and Host restarts. */
-const STATE_FILE = join(process.env.DSH_HOME ?? join(homedir(), '.dsh'), 'keep-running', 'decisions.json')
+const STATE_FILE = join(process.env.DSH_HOME ?? join(homedir(), '.dsh'), 'smart-continue', 'decisions.json')
 
 /** Durable per-Session switches, so closing tabs or reloading keeps them. */
-const SESSIONS_FILE = join(process.env.DSH_HOME ?? join(homedir(), '.dsh'), 'keep-running', 'sessions.json')
+const SESSIONS_FILE = join(process.env.DSH_HOME ?? join(homedir(), '.dsh'), 'smart-continue', 'sessions.json')
 
 /** Debounce for writing the decision log. */
 const SAVE_DEBOUNCE_MS = 400
@@ -287,7 +287,7 @@ async function classify(ctx, route, text, sessionId, signal) {
 export function apply(ctx, config) {
   const options = readOptions(config)
 
-  /** Sessions whose keep-running switch is on. */
+  /** Sessions whose smart-continue switch is on. */
   const enabledSessions = loadEnabledSessions()
 
   /** Persist the per-Session switches. */
@@ -296,7 +296,7 @@ export function apply(ctx, config) {
       mkdirSync(dirname(SESSIONS_FILE), { recursive: true })
       writeFileSync(SESSIONS_FILE, JSON.stringify({ sessions: [...enabledSessions] }))
     } catch (error) {
-      ctx.logger.warn(`keep-running: could not persist switches: ${renderThrown(error)}`)
+      ctx.logger.warn(`smart-continue: could not persist switches: ${renderThrown(error)}`)
     }
   }
   /** Consecutive automatic replies per session. */
@@ -365,7 +365,7 @@ export function apply(ctx, config) {
       for (const [id, list] of merged) out[id] = list
       writeFileSync(STATE_FILE, JSON.stringify(out))
     } catch (error) {
-      ctx.logger.warn(`keep-running: could not persist decisions: ${renderThrown(error)}`)
+      ctx.logger.warn(`smart-continue: could not persist decisions: ${renderThrown(error)}`)
     }
   }
 
@@ -375,7 +375,7 @@ export function apply(ctx, config) {
     if (saveTimer !== undefined) clearTimeout(saveTimer)
     saveTimer = undefined
     flushDecisions()
-  }, 'keep-running: abort classification on unload')
+  }, 'smart-continue: abort classification on unload')
 
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
@@ -418,7 +418,7 @@ export function apply(ctx, config) {
         sendJson(res, 400, { error: renderThrown(error) })
       }
     },
-  }), 'keep-running: toggle route')
+  }), 'smart-continue: toggle route')
 
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
@@ -447,7 +447,7 @@ export function apply(ctx, config) {
         sendJson(res, 400, { error: renderThrown(error) })
       }
     },
-  }), 'keep-running: decisions route')
+  }), 'smart-continue: decisions route')
 
   ctx.on('agent/status', ({ agent, status }) => {
     if (status !== 'idle') return
@@ -507,7 +507,7 @@ export function apply(ctx, config) {
       }
       const user = lastUser(messages)
       chain = user !== undefined && user.source !== null && typeof user.source === 'object'
-        && user.source.kind === 'keep-running'
+        && user.source.kind === 'smart-continue'
         ? Math.max(chains.get(id) ?? 0, 1)
         : 0
       chains.set(id, chain)
@@ -548,12 +548,12 @@ export function apply(ctx, config) {
         id: globalThis.crypto.randomUUID(),
         role: 'user',
         content: [{ type: 'text', text: options.reply }],
-        source: { kind: 'keep-running' },
+        source: { kind: 'smart-continue' },
       })
       chains.set(id, chain + 1)
       finish('replied', { reply: options.reply })
     } catch (error) {
-      ctx.logger.warn(`keep-running: skipped an idle agent: ${renderThrown(error)}`)
+      ctx.logger.warn(`smart-continue: skipped an idle agent: ${renderThrown(error)}`)
       finish(timedOut ? 'timeout' : 'error')
     } finally {
       clearTimeout(timer)

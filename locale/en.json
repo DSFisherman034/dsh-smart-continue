@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Keep running",
+    "title": "Smart continue",
     "description": "Adds a per-session “Keep running” chip right of the permission chip in the composer, plus one small block at the end of every Turn it checked. While a session's chip is on, each time its agent stops, the session's own DeepSeek route classifies the last assistant message as CONTINUE (asking for a go-ahead), DONE (work finished), or WAIT (a choice, missing information, a risky confirmation, a blocker). Only CONTINUE sends the user message “继续”; DONE ends the chain, so a finished task never keeps spending tokens. The block reports “已自动输入『继续』” or the fixed reason it did not continue. The switch and its history live on the Host disk (~/.dsh/keep-running/), so closing browser tabs keeps it running per session; structured ask_user_question calls, subagent sessions and failed or aborted turns are never auto-answered. At most 3 consecutive automatic replies per session; each stop costs one extra small model request.",
     "detail": "docs/DETAIL.md"
   }

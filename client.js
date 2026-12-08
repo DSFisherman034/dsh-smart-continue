@@ -1,5 +1,5 @@
 /**
- * Client half of Keep running.
+ * Client half of Smart continue.
  *
  * Renders one chip immediately right of the permission chip in the composer
  * tool row, and one decision block at the tail of every Turn the Host checked.
@@ -7,24 +7,24 @@
  * routes; the Host performs the classification and the automatic reply.
  */
 window.__ModuleLoader__.load({
-  id: 'dsh-keep-running',
+  id: 'dsh-smart-continue',
   factory(require) {
     const React = require('react')
     const { useCallback, useEffect, useState } = React
 
     const NS = 'keepRunning'
-    const ROUTE = '/plugins/keep-running/state'
-    const DECISIONS_ROUTE = '/plugins/keep-running/decisions'
+    const ROUTE = '/plugins/smart-continue/state'
+    const DECISIONS_ROUTE = '/plugins/smart-continue/decisions'
     const POLL_MS = 2500
 
     const zh = {
-      'chip.label': '保持运行',
-      'chip.on': '本会话已开启保持运行：agent 停下来询问是否继续时自动回复（关掉标签页也生效）',
-      'chip.off': '本会话保持运行：agent 停下来询问是否继续时自动回复“继续”',
-      'chip.turningOn': '正在开启保持运行…',
-      'chip.turningOff': '正在关闭保持运行…',
-      'chip.failed': '无法更新保持运行状态',
-      'block.title': '保持运行',
+      'chip.label': '智能继续',
+      'chip.on': '本会话已开启智能继续：agent 停下来询问是否继续时自动回复（关掉标签页也生效）',
+      'chip.off': '本会话智能继续：agent 停下来询问是否继续时自动回复“继续”',
+      'chip.turningOn': '正在开启智能继续…',
+      'chip.turningOff': '正在关闭智能继续…',
+      'chip.failed': '无法更新智能继续状态',
+      'block.title': '智能继续',
       'block.replied': '已自动输入「{reply}」',
       'block.done': '未自动继续：任务已完成',
       'block.needsAction': '未自动继续：需要你操作或决定',
@@ -34,18 +34,18 @@ window.__ModuleLoader__.load({
       'block.turn': '未自动继续：本回合异常结束',
       'block.question': '未自动继续：等待你回答提问',
       'block.noRoute': '未自动继续：没有可用的模型路由',
-      'block.off': '未自动继续：保持运行已关闭',
+      'block.off': '未自动继续：智能继续已关闭',
       'block.superseded': '未自动继续：你已发来新的消息',
       'block.unknown': '未自动继续：未知原因',
     }
     const en = {
-      'chip.label': 'Keep running',
-      'chip.on': 'Keep running is on for this session: the agent is answered automatically when it asks to continue (works with tabs closed)',
-      'chip.off': 'Keep running for this session: answer “continue” automatically when the agent asks whether to proceed',
+      'chip.label': 'Smart continue',
+      'chip.on': 'Smart continue is on for this session: the agent is answered automatically when it asks to continue (works with tabs closed)',
+      'chip.off': 'Smart continue for this session: answer “continue” automatically when the agent asks whether to proceed',
       'chip.turningOn': 'Turning keep running on…',
       'chip.turningOff': 'Turning keep running off…',
       'chip.failed': 'Could not update keep running',
-      'block.title': 'Keep running',
+      'block.title': 'Smart continue',
       'block.replied': 'Answered “{reply}” automatically',
       'block.done': 'Not continued: the task is complete',
       'block.needsAction': 'Not continued: your action or decision is needed',
@@ -106,7 +106,7 @@ window.__ModuleLoader__.load({
     async function readState(sessionId) {
       const url = `${ROUTE}?sessionId=${encodeURIComponent(String(sessionId))}`
       const response = await fetch(url, { credentials: 'same-origin', headers: { accept: 'application/json' } })
-      if (!response.ok) throw new Error(`keep-running: state read failed (${response.status})`)
+      if (!response.ok) throw new Error(`smart-continue: state read failed (${response.status})`)
       const body = await response.json()
       return body.enabled === true
     }
@@ -119,7 +119,7 @@ window.__ModuleLoader__.load({
         headers: { 'content-type': 'application/json', accept: 'application/json' },
         body: JSON.stringify({ sessionId: String(sessionId), enabled }),
       })
-      if (!response.ok) throw new Error(`keep-running: state write failed (${response.status})`)
+      if (!response.ok) throw new Error(`smart-continue: state write failed (${response.status})`)
       const body = await response.json()
       return body.enabled === true
     }
@@ -128,7 +128,7 @@ window.__ModuleLoader__.load({
     async function readDecisions(sessionId) {
       const url = `${DECISIONS_ROUTE}?sessionId=${encodeURIComponent(String(sessionId))}`
       const response = await fetch(url, { credentials: 'same-origin', headers: { accept: 'application/json' } })
-      if (!response.ok) throw new Error(`keep-running: decisions read failed (${response.status})`)
+      if (!response.ok) throw new Error(`smart-continue: decisions read failed (${response.status})`)
       const body = await response.json()
       return Array.isArray(body.decisions) ? body.decisions : []
     }
@@ -258,7 +258,7 @@ window.__ModuleLoader__.load({
           className: decision.reason === 'replied'
             ? 'dsh-kr-block dsh-kr-block-ok'
             : decision.reason === 'done' ? 'dsh-kr-block dsh-kr-block-done' : 'dsh-kr-block',
-          'data-keep-running': decision.reason,
+          'data-smart-continue': decision.reason,
         },
           React.createElement('span', { className: 'dsh-kr-block-icon' }, LOOP_GLYPH),
           React.createElement('span', { className: 'dsh-kr-block-title' }, t('block.title')),
@@ -271,16 +271,16 @@ window.__ModuleLoader__.load({
     return {
       inject: ['slots', 'locale'],
       apply(ctx) {
-        ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'keep-running: dictionaries')
+        ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'smart-continue: dictionaries')
         ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
           name: 'conversation.input.left',
-          id: 'keep-running',
+          id: 'smart-continue',
           order: 20,
           locale: NS,
         }, KeepRunningChip))
         ctx.slots.inject('conversation.chat.turnTail', () => ctx.slots.register({
           name: 'conversation.chat.turnTail',
-          id: 'keep-running',
+          id: 'smart-continue',
           order: 40,
           locale: NS,
         }, KeepRunningTail))
