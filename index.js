@@ -137,6 +137,37 @@ function textOf(message) {
   return parts.join('\n')
 }
 
+/** Opening and closing characters retained for the classifier. */
+const HEAD_CLASSIFY_CHARS = 2000
+const TAIL_CLASSIFY_CHARS = 6000
+
+/**
+ * Bound one assistant message to the region that carries its decision.
+ * A short message passes through whole. A long one keeps its opening and its
+ * closing, and always ends on the final non-empty line, so conclusion-first
+ * and conclusion-last styles both reach the classifier.
+ * @param text - complete assistant text.
+ * @returns the bounded region.
+ */
+function regionOf(text) {
+  const trimmed = text.trim()
+  if (trimmed.length <= MAX_CLASSIFY_CHARS) return trimmed
+  const lines = trimmed.split('\n')
+  let lastLine = ''
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    if (lines[index].trim() !== '') {
+      lastLine = lines[index].trim()
+      break
+    }
+  }
+  const head = trimmed.slice(0, HEAD_CLASSIFY_CHARS)
+  let tail = trimmed.slice(-TAIL_CLASSIFY_CHARS)
+  // A single final line longer than the tail starts inside the omitted middle;
+  // repeat it so the closing judgement is always present.
+  if (lastLine !== '' && !tail.includes(lastLine)) tail = `${lastLine}\n\n${tail}`
+  return `${head}\n\n[… middle omitted …]\n\n${tail}`
+}
+
 /** Whether the message requested a structured user question. */
 function asksStructuredQuestion(message) {
   for (const block of message.content) {
@@ -512,7 +543,7 @@ export function apply(ctx, config) {
         finish('question')
         return
       }
-      const text = textOf(assistant).trim().slice(0, MAX_CLASSIFY_CHARS)
+      const text = regionOf(textOf(assistant))
       if (text === '') {
         finish('unknown')
         return
