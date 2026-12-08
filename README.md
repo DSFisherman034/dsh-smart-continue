@@ -122,7 +122,14 @@ The bundle row in `cordis.patch.yml` accepts:
 
 ## License
 
-MIT © dsh
+MIT © 2026 DSFisherman034 — see [LICENSE](LICENSE).
+
+## Credits
+
+Designed, specified, and reviewed by [DSFisherman034](https://github.com/DSFisherman034).
+The code was written with assistance from DeepSeek Harness (`dsh`) and the DeepSeek
+models it runs; the copyright holder is the human maintainer, who is responsible for
+what ships.
 
 ## 中文简介
 

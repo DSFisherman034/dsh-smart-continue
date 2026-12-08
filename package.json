@@ -10,7 +10,10 @@
     "auto-continue",
     "agent-automation"
   ],
-  "author": "dsh",
+  "author": {
+    "name": "DSFisherman034",
+    "url": "https://github.com/DSFisherman034"
+  },
   "license": "MIT",
   "repository": {
     "type": "git",
