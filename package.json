@@ -1,6 +1,6 @@
 {
   "name": "dsh-smart-continue",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": false,
   "description": "Per-session smart continue for DeepSeek Harness: a host-side check answers when the agent asks to continue, with configurable model, cap, per-outcome replies, sounds, and TTS.",
   "keywords": [
