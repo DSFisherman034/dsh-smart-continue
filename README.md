@@ -11,14 +11,16 @@ Most auto-continue plugins are driven by rounds, timers, or errors. This one is 
 
   | Verdict | Meaning | Default action |
   |---|---|---|
-  | `CONTINUE` | Asks for a go-ahead, or hands the continue-or-stop decision back to you (`要不要继续由你说`, `whether to continue is up to you`) | Sends the configured reply (`继续`) |
+  | `CONTINUE` | Asks for a go-ahead, hands the continue-or-stop decision back to you (`要不要继续由你说`, `whether to continue is up to you`), or announces it will proceed but stops with nothing pending to wake it (`接下来我会继续…`) | Sends the configured reply (`继续`) |
   | `DONE` | Reports completion, summarizes, nothing left to do | Stops. The chain ends |
   | `CHOICE` | Needs you to pick between named options, supply missing data, confirm a risky step, or make a decision only you can make — a reply settles it (`现在有两条路得你拍板：1… 2（推荐）`, `说个「做」我就从 1 开始做`) | Stops and waits for your choice (auto reply is allowed, e.g. `你自己选`) |
   | `ACTION` | Needs you to do something yourself: restart DSH, run a command in your terminal, grant sudo/access, plug in hardware — a reply cannot unblock it (`坏消息，修坏了，得你重启`, `跑一下这个脚本`) | Always stops until a human acts (no auto reply) |
   | `PAUSE` | You arranged a pause: you said you were sleeping or stepping away, and the agent asks you to tell it when you're back (`你睡醒后说一声`) — no go-ahead is wanted while you're gone | Always stops until your next message (no auto reply) |
-  | `WAITING` | Paused for a background job, monitor, timer, or notification to wake it — no action needed | Stops; the agent wakes itself |
+  | `WAITING` | Paused for a background job, monitor, timer, or notification that is still pending and will wake it — no action needed. A failed/finished launch or merely planning the next step is not WAITING | Stops; the agent wakes itself |
 
   `PAUSE` is decided from your instruction, not from the words “你睡醒后…” alone: after «我睡觉去了，不能挂着屏幕，能停的时候尽快停» a closing like «你睡醒后我会做xxx» is a pause, while after «我睡觉去了，一直做，明天早上我看结果» the same closing is `DONE` (the report is ready) or `CHOICE` (the agent wants your judgment), not a pause.
+
+  `WAITING` needs something actually pending: a launch that failed or a background job that already finished does not wake anything, and an assistant that says «接下来我会继续…» but stops without a pending wake is `CONTINUE`.
 
   The latest Turn's block also carries a **Recheck** action, shown only when that reply was long enough to be truncated: it re-judges the reply with its whole text and keeps the next 5 checks on full text.
 
