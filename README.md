@@ -43,7 +43,7 @@ The cap is now a switch plus a number:
 
 **When does the count reset?** The count is per session, kept in `sessions.json`, and resets to `0` in exactly these cases:
 
-1. the last user-role message is a **real message from you** rather than one written by this plugin (so your next message always clears it);
+1. the last user-role message that matters is a **real message from you** rather than one written by this plugin or a harness notice (time context, background-job completion, injected instructions); your next message always clears the count;
 2. the composer switch is toggled.
 
 A `DONE`, `CHOICE`, `ACTION`, `PAUSE`, or `WAITING` stop does **not** clear the count by itself, and restarting DSH does **not** reset it: the count is persisted so a restart cannot be used to bypass the cap. If the agent later resumes on its own without a real message from you, the chain continues; the next human message clears it. On an upgrade from a version that did not persist the count, a last auto-reply counts as `1`. The Turn tail shows `cap` when the limit stops a check.
@@ -108,7 +108,7 @@ Turn on **Play a sound when it stops** and pick the reasons that should ring. Th
 - The cap can limit consecutive automatic replies per session.
 - The check aborts if you send a real message while it is running.
 - The answer is an ordinary user message (`agent.followup` with `source.kind = "smart-continue"`), so it appears in the transcript like any other prompt.
-- Classifier context skips the plugin's own replies, so an automatic «继续» never hides your latest real instruction.
+- Classifier context skips harness notices and the plugin's own replies, so an automatic «继续» and a background-job notice never hide your latest real instruction.
 
 ### Works with browser tabs closed
 
@@ -161,7 +161,7 @@ Changing those values fills defaults for a profile that has no saved settings ye
 ## How it works
 
 - Host plugin listens on `agent/status` for every live agent and acts only when that session's switch is on.
-- On `idle`, it sends the last assistant message and your latest real instruction to the configured classifier (the session route by default, or the OpenAI-compatible endpoint) with a fixed six-way policy, at temperature 0, capped at ~25 s.
+- On `idle`, it sends the last assistant message and your latest real instruction to the configured classifier (the session route by default, or the OpenAI-compatible endpoint) with a fixed six-way policy, at temperature 0, capped at ~25 s. Harness notices (time context, background-job completion, injected instructions) are not user instructions and are left out.
 - The configured reaction appends a user message via `agent.followup()` or records a stop.
 - Owner-authenticated same-origin routes connect the UI to the host:
   - `GET/POST /plugins/smart-continue/state` — the per-session switch

@@ -214,12 +214,19 @@ function lastAssistantText(messages) {
   return undefined
 }
 
-/** Last user-role message in derived history. */
-function lastUser(messages) {
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    if (messages[index].role === 'user') return messages[index]
-  }
-  return undefined
+/**
+ * Whether a message source belongs to the human user. Harness notices also
+ * arrive with the user role but carry their own source kind (time-context,
+ * tool-jobs, runtime-context, …); a missing source marks an older session and
+ * is treated as human.
+ */
+function isHumanSource(source) {
+  return source === null || typeof source !== 'object' || source.kind === 'user'
+}
+
+/** Whether a user-role message was typed by the human. */
+function isHumanMessage(message) {
+  return message.role === 'user' && isHumanSource(message.source)
 }
 
 /** Whether a user-role message was written by this plugin. */
@@ -228,11 +235,25 @@ function isOwnReply(message) {
     && message.source.kind === 'smart-continue'
 }
 
-/** Latest real user instruction, bounded so it fits beside the assistant text. */
+/**
+ * Last user-role message written by the human or by this plugin. Harness
+ * notices also carry the user role; they must not reset the reply chain.
+ */
+function lastUser(messages) {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index]
+    if (message.role !== 'user') continue
+    if (!isHumanMessage(message) && !isOwnReply(message)) continue
+    return message
+  }
+  return undefined
+}
+
+/** Latest real human instruction, bounded so it fits beside the assistant text. */
 function lastUserContext(messages) {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index]
-    if (message.role !== 'user' || isOwnReply(message)) continue
+    if (!isHumanMessage(message)) continue
     const text = textOf(message).trim()
     if (text === '') continue
     if (text.length <= MAX_USER_CONTEXT_CHARS) return text
@@ -242,11 +263,14 @@ function lastUserContext(messages) {
   return ''
 }
 
-/** Sequence of the most recent user message, or 0 when the session has none. */
+/** Sequence of the most recent human message, or 0 when the session has none. */
 function lastUserSeq(session) {
   const events = session.snapshotEvents()
   for (let index = events.length - 1; index >= 0; index -= 1) {
-    if (events[index].type === 'user/message') return events[index].seq
+    const event = events[index]
+    if (event.type !== 'user/message') continue
+    if (!isHumanSource(event.data?.source)) continue
+    return event.seq
   }
   return 0
 }
